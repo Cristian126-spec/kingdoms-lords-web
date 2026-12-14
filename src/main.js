@@ -19,6 +19,7 @@ const sp = new URLSearchParams(location.search);
 const cheerpjWebRoot = '/app'+location.pathname.replace(/\/[^/]*$/,'');
 
 let isMobile = sp.get('mobile') === '1' || (sp.get('mobile') !== '0' && ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 768));
+let showKbd = sp.get('kbd') === '1';
 
 let display = null;
 let screenCtx = null;
@@ -36,19 +37,26 @@ function autoscale() {
     let screenWidth = window.innerWidth;
     let screenHeight = window.innerHeight;
 
-    if (isMobile) {
-        document.getElementById('left-keys').style.display = '';
-        document.getElementById('right-keys').style.display = '';
+    const leftKeys = document.getElementById('left-keys');
+    const rightKeys = document.getElementById('right-keys');
+
+    if (showKbd) {
+        if (leftKeys) leftKeys.style.display = '';
+        if (rightKeys) rightKeys.style.display = '';
 
         if (screenWidth > screenHeight) {
             document.body.classList.add('kbd-landscape');
             document.body.classList.remove('kbd-portrait');
-            screenWidth = screenWidth - 2*kbdWidth;
+            screenWidth = Math.max(1, screenWidth - 2*kbdWidth);
         } else {
             document.body.classList.add('kbd-portrait');
             document.body.classList.remove('kbd-landscape');
-            screenHeight = screenHeight - kbdHeight;
+            screenHeight = Math.max(1, screenHeight - kbdHeight);
         }
+    } else {
+        document.body.classList.remove('kbd-landscape', 'kbd-portrait');
+        if (leftKeys) leftKeys.style.display = 'none';
+        if (rightKeys) rightKeys.style.display = 'none';
     }
 
     let scale = Math.min(
@@ -201,6 +209,18 @@ function setListeners() {
         ;
     });
 
+    const kbdToggle = document.getElementById('kbd-toggle');
+    if (kbdToggle) {
+        kbdToggle.classList.toggle('active', showKbd);
+        kbdToggle.addEventListener('click', e => {
+            e.stopPropagation();
+            showKbd = !showKbd;
+            kbdToggle.classList.toggle('active', showKbd);
+            autoscale();
+            display.focus();
+        });
+    }
+
     window.addEventListener('resize', autoscale);
 
     initKbdListeners();
@@ -268,8 +288,8 @@ async function setupDefaultJuego(lib) {
 
     const settings = {
         ...defaultSettings,
-        width: "360",
-        height: "640",
+        width: "640",
+        height: "360",
         phone: sp.get('phone') || "Nokia",
         sound: "on",
         queuedPaint: "on",
