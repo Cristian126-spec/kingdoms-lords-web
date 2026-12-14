@@ -18,12 +18,12 @@ const sp = new URLSearchParams(location.search);
 
 const cheerpjWebRoot = '/app'+location.pathname.replace(/\/[^/]*$/,'');
 
-let isMobile = sp.get('mobile');
+let isMobile = sp.get('mobile') === '1' || (sp.get('mobile') !== '0' && ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 768));
 
 let display = null;
 let screenCtx = null;
 
-let fractionScale = sp.get('fractionScale') || (localStorage && localStorage.getItem("pl.zb3.freej2me.fractionScale") === "true");
+let fractionScale = sp.get('fractionScale') !== 'false';
 let scaleSet = false;
 
 const keyRepeatManager = new KeyRepeatManager();
@@ -57,7 +57,7 @@ function autoscale() {
     );
 
     if (!fractionScale) {
-        scale = scale|0;
+        scale = Math.max(1, scale|0);
     }
 
     display.style.zoom = scale;
@@ -234,6 +234,80 @@ async function ensureAppInstalled(lib, appId) {
     }
 }
 
+async function javaToKv(hashMap, kv) {
+    const es = await hashMap.entrySet();
+    const esi = await es.iterator();
+
+    while (await esi.hasNext()) {
+        const entry = await esi.next();
+        const key = await entry.getKey();
+        const value = await entry.getValue();
+
+        kv[key] = value;
+    }
+}
+
+async function kvToJava(lib, kv) {
+    const HashMap = await lib.java.util.HashMap;
+    const ret = await new HashMap();
+
+    for (const k of Object.keys(kv)) {
+        await ret.put(k, kv[k]);
+    }
+
+    return ret;
+}
+
+async function setupDefaultJuego(lib) {
+    const launcherUtil = await lib.pl.zb3.freej2me.launcher.LauncherUtil;
+    await launcherUtil.resetTmpDir();
+
+    const Config = await lib.org.recompile.freej2me.Config;
+    const defaultSettings = {};
+    await javaToKv(Config.DEFAULT_SETTINGS, defaultSettings);
+
+    const settings = {
+        ...defaultSettings,
+        width: "360",
+        height: "640",
+        phone: sp.get('phone') || "Nokia",
+        sound: "on",
+        queuedPaint: "on",
+        yieldAsSleep: "on",
+    };
+
+    const res = await fetch("juego.jar");
+    if (!res.ok) {
+        throw new Error("Failed to fetch juego.jar: " + res.status);
+    }
+    const arrayBuffer = await res.arrayBuffer();
+
+    const MIDletLoader = await lib.org.recompile.mobile.MIDletLoader;
+    const File = await lib.java.io.File;
+    const jarFile = await new File("/files/_tmp/juego.jar");
+    await launcherUtil.copyJar(new Int8Array(arrayBuffer), jarFile);
+
+    const loader = await MIDletLoader.getMIDletLoader(jarFile);
+    let appId = await loader.getAppId();
+    if (!appId) {
+        await launcherUtil.ensureAppId(loader, "juego.jar");
+        loader.name = await loader.getAppId();
+        appId = await loader.getAppId();
+    }
+
+    const jsettings = await kvToJava(lib, settings);
+    const jsysProps = await kvToJava(lib, {});
+
+    const existingApp = await cjFileBlob("/files/" + appId + "/app.jar");
+    if (!existingApp) {
+        await launcherUtil.initApp(jarFile, loader, jsettings, loader.properties, jsysProps);
+    } else {
+        await launcherUtil.saveApp(appId, jsettings, loader.properties, jsysProps);
+    }
+    await loader.close();
+    return appId;
+}
+
 async function init() {
     document.getElementById("loading").textContent = "Loading CheerpJ...";
 
@@ -333,8 +407,11 @@ async function init() {
         await ensureAppInstalled(lib, app);
 
         args = ['app', sp.get('app')];
+    } else if (sp.get('jar')) {
+        args = ['jar', cheerpjWebRoot + "/" + sp.get('jar')];
     } else {
-        args = ['jar', cheerpjWebRoot+"/jar/" + (sp.get('jar') || "game.jar")];
+        const appId = await setupDefaultJuego(lib);
+        args = ['app', appId];
     }
 
     FreeJ2ME.main(args).catch(e => {
