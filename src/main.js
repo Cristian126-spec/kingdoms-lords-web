@@ -221,7 +221,7 @@ function setListeners() {
         });
     }
 
-    window.addEventListener('resize', autoscale);
+    const fsToggle = document.getElementById('fs-toggle'); if (fsToggle) { const updateFs = () => { fsToggle.classList.toggle('active', !!(document.fullscreenElement || document.webkitFullscreenElement)); autoscale(); display.focus(); }; fsToggle.addEventListener('click', async e => { e.stopPropagation(); const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement); try { if (!isFs) { const el = document.documentElement; if (el.requestFullscreen) await el.requestFullscreen(); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } else { if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) document.webkitExitFullscreen(); } } catch (err) { console.warn(err); } autoscale(); display.focus(); }); document.addEventListener('fullscreenchange', updateFs); document.addEventListener('webkitfullscreenchange', updateFs); } window.addEventListener('resize', autoscale);
 
     initKbdListeners();
 }
